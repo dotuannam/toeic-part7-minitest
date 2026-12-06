@@ -402,12 +402,7 @@ body {
 .passage-grid {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
-}
-
-@media (max-width: 860px) {
-  .passage-grid {
-    grid-template-columns: 1fr;
-  }
+  align-items: stretch;
 }
 
 .passage-body {
@@ -416,20 +411,72 @@ body {
   white-space: pre-wrap;
   background: #fcfdff;
   font-size: 0.96rem;
-}
-
-@media (max-width: 860px) {
-  .passage-body {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
+  max-height: 70vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .questions-list {
   padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
+  max-height: 70vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Mobile Landscape: keep side-by-side 2-column split with compact spacing */
+@media (max-width: 900px) and (orientation: landscape) {
+  .header-inner {
+    padding: 8px 14px;
+  }
+
+  .container {
+    margin: 12px auto;
+    padding: 0 12px 40px;
+  }
+
+  .passage-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .passage-body,
+  .questions-list {
+    padding: 12px 14px;
+    max-height: 68vh;
+    font-size: 0.9rem;
+  }
+}
+
+/* Mobile Portrait: top/bottom split so passage stays visible above questions */
+@media (max-width: 899px) and (orientation: portrait), (max-width: 560px) {
+  .header-inner {
+    padding: 10px 14px;
+  }
+
+  .container {
+    margin: 14px auto;
+    padding: 0 12px 48px;
+  }
+
+  .passage-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .passage-body {
+    border-right: none;
+    border-bottom: 2px solid #cbd5e1;
+    padding: 14px;
+    max-height: 38vh;
+    font-size: 0.92rem;
+  }
+
+  .questions-list {
+    padding: 14px;
+    max-height: 44vh;
+    gap: 12px;
+  }
 }
 
 .question-item {
@@ -464,12 +511,18 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  min-height: 44px;
   border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
   background: #fff;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.option-label:has(input:checked) {
+  border-color: var(--primary);
+  background: #eff6ff;
 }
 
 .option-label:hover {
