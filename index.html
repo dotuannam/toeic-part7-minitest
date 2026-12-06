@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOEIC Part 7 Mini Test (147–175)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Student Name Modal -->
+  <div id="nameModal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-badge">TOEIC PART 7 • MINI TEST</div>
+      <h1>Chào mừng bạn đến với bài kiểm tra</h1>
+      <p class="modal-subtitle">
+        Bài thi gồm <strong>29 câu hỏi</strong> (Câu 147–175). Vui lòng nhập họ và tên của bạn trước khi bắt đầu làm bài.
+      </p>
+      <form id="nameForm" class="modal-form">
+        <label for="studentNameInput">Họ và tên học viên <span class="required">*</span></label>
+        <input
+          id="studentNameInput"
+          type="text"
+          placeholder="Ví dụ: Nguyễn Văn A"
+          autocomplete="name"
+          required
+        />
+        <p id="nameError" class="error-text hidden">Vui lòng nhập họ và tên hợp lệ.</p>
+        <button type="submit" class="btn btn-primary btn-full">Bắt đầu làm bài</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-title">TOEIC Part 7 Mini Test</div>
+        <div class="brand-sub">Questions 147–175 (29 câu)</div>
+      </div>
+
+      <div class="header-right">
+        <div id="studentBadge" class="student-badge hidden">
+          <span class="student-label">Học viên:</span>
+          <strong id="studentNameDisplay"></strong>
+        </div>
+
+        <nav class="tabs" role="tablist">
+          <button id="tabTestBtn" class="tab-btn active" data-tab="test" role="tab">
+            Làm bài
+          </button>
+          <button id="tabAdminBtn" class="tab-btn" data-tab="admin" role="tab">
+            Admin
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: STUDENT TEST -->
+    <section id="testTab" class="tab-panel active">
+      <!-- Sticky Progress Bar -->
+      <div class="progress-bar-card">
+        <div class="progress-info">
+          <span>Tiến độ: <strong id="answeredCount">0</strong> / <strong>29</strong> câu đã chọn</span>
+          <span id="cloudStatusBadge" class="status-pill">Sẵn sàng</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="questionNavPills" class="question-pills"></div>
+      </div>
+
+      <!-- Result Banner (shown after submit) -->
+      <div id="resultBanner" class="result-banner hidden">
+        <div class="result-score-box">
+          <div class="result-label">KẾT QUẢ BÀI LÀM</div>
+          <div class="result-score">
+            <span id="finalScore">0</span> / <span id="finalTotal">29</span>
+            <span class="result-unit">câu đúng</span>
+          </div>
+          <div id="finalPercent" class="result-percent">0%</div>
+        </div>
+        <div class="result-meta">
+          <p><strong>Học viên:</strong> <span id="resultStudentName"></span></p>
+          <p><strong>Trạng thái lưu:</strong> <span id="saveStatusText"></span></p>
+          <div class="result-actions">
+            <button id="retakeBtn" class="btn btn-secondary">Làm lại bài mới</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Passages & Questions Container -->
+      <div id="passagesContainer" class="passages-container"></div>
+
+      <!-- Bottom Submit Bar -->
+      <div id="submitBar" class="submit-bar">
+        <div class="submit-summary">
+          Đã chọn <strong id="answeredCountBottom">0</strong> / 29 câu
+        </div>
+        <button id="submitTestBtn" class="btn btn-primary btn-lg">Nộp bài</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: ADMIN -->
+    <section id="adminTab" class="tab-panel hidden">
+      <!-- Passcode Gate -->
+      <div id="adminLockCard" class="admin-lock-card">
+        <h2>Khu vực Quản trị (Admin)</h2>
+        <p>Nhập mã passcode để xem danh sách điểm của học viên.</p>
+        <form id="adminPasscodeForm" class="passcode-form">
+          <input
+            id="adminPasscodeInput"
+            type="password"
+            inputmode="numeric"
+            placeholder="Nhập passcode..."
+            required
+          />
+          <button type="submit" class="btn btn-primary">Mở khóa</button>
+        </form>
+        <p id="passcodeError" class="error-text hidden">Passcode không đúng. Vui lòng thử lại.</p>
+      </div>
+
+      <!-- Admin Dashboard -->
+      <div id="adminDashboard" class="admin-dashboard hidden">
+        <div class="admin-header-row">
+          <div>
+            <h2>Bảng điểm học viên</h2>
+            <p class="muted">Tổng hợp kết quả làm bài TOEIC Part 7 (tổng 29 câu)</p>
+          </div>
+          <div class="admin-actions">
+            <button id="refreshResultsBtn" class="btn btn-secondary">Làm mới</button>
+            <button id="exportCsvBtn" class="btn btn-primary">Xuất CSV</button>
+            <button id="lockAdminBtn" class="btn btn-outline">Khóa Admin</button>
+          </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Tổng lượt nộp</div>
+            <div id="statTotalCount" class="stat-value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Điểm trung bình</div>
+            <div id="statAvgScore" class="stat-value">0 / 29</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Điểm cao nhất</div>
+            <div id="statMaxScore" class="stat-value">0 / 29</div>
+          </div>
+        </div>
+
+        <!-- Search & Filter -->
+        <div class="toolbar">
+          <input
+            id="adminSearchInput"
+            type="search"
+            placeholder="Tìm theo họ tên học viên..."
+          />
+          <button id="clearLocalBtn" class="btn btn-danger-outline">Xóa dữ liệu cục bộ</button>
+        </div>
+
+        <!-- Results Table -->
+        <div class="table-wrap">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Họ và tên</th>
+                <th>Điểm</th>
+                <th>Tỉ lệ</th>
+                <th>Thời gian nộp</th>
+                <th>Nguồn</th>
+              </tr>
+            </thead>
+            <tbody id="resultsTableBody">
+              <tr>
+                <td colspan="6" class="empty-cell">Chưa có dữ liệu bài làm.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Cloud Sync Configuration -->
+        <details class="sync-config-card">
+          <summary>Cấu hình đồng bộ Google Sheets (xem điểm từ mọi máy)</summary>
+          <div class="sync-config-body">
+            <p class="muted">
+              Để xem được kết quả của học viên nộp từ các máy khác nhau trên GitHub Pages, hãy dán URL Web App từ Google Apps Script vào ô bên dưới (hoặc điền sẵn vào <code>config.js</code>).
+            </p>
+            <div class="sync-input-row">
+              <input
+                id="appsScriptUrlInput"
+                type="url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+              />
+              <button id="saveSyncUrlBtn" class="btn btn-primary">Lưu URL</button>
+            </div>
+            <p id="syncSaveMsg" class="muted"></p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
