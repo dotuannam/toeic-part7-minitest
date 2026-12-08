@@ -7,6 +7,7 @@
   let selectedAnswers = {};
   let isSubmitted = false;
   let adminUnlocked = false;
+  let adminPasscode = "";
   let cachedResults = [];
 
   // DOM elements
@@ -326,47 +327,60 @@
     nameModal.classList.remove("hidden");
   });
 
-  // Admin Passcode
-  adminPasscodeForm.addEventListener("submit", (e) => {
+  // Admin Passcode (verified against Google Apps Script backend; never stored in frontend)
+  adminPasscodeForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (adminPasscodeInput.value.trim() === window.APP_CONFIG.ADMIN_PASSCODE) {
-      adminUnlocked = true;
-      passcodeError.classList.add("hidden");
-      adminPasscodeInput.value = "";
-      adminLockCard.classList.add("hidden");
-      adminDashboard.classList.remove("hidden");
-      appsScriptUrlInput.value = getAppsScriptUrl();
-      loadAdminResults();
-    } else {
+    const entered = adminPasscodeInput.value.trim();
+    if (!entered) return;
+
+    const syncUrl = getAppsScriptUrl();
+    if (!syncUrl) {
+      passcodeError.textContent = "Chưa cấu hình URL Google Apps Script để xác thực.";
       passcodeError.classList.remove("hidden");
+      return;
+    }
+
+    const submitBtn = adminPasscodeForm.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Đang kiểm tra...";
+    passcodeError.classList.add("hidden");
+
+    try {
+      const url = `${syncUrl}?passcode=${encodeURIComponent(entered)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (data && data.status === "ok" && Array.isArray(data.results)) {
+        adminUnlocked = true;
+        adminPasscode = entered;
+        adminPasscodeInput.value = "";
+        adminLockCard.classList.add("hidden");
+        adminDashboard.classList.remove("hidden");
+        appsScriptUrlInput.value = syncUrl;
+        mergeAndRenderResults(data.results);
+      } else {
+        passcodeError.textContent = "Passcode không đúng. Vui lòng thử lại.";
+        passcodeError.classList.remove("hidden");
+      }
+    } catch {
+      passcodeError.textContent = "Không thể kết nối máy chủ xác thực. Vui lòng thử lại.";
+      passcodeError.classList.remove("hidden");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalBtnText;
     }
   });
 
   lockAdminBtn.addEventListener("click", () => {
     adminUnlocked = false;
+    adminPasscode = "";
     adminDashboard.classList.add("hidden");
     adminLockCard.classList.remove("hidden");
   });
 
-  // Load Admin Results (Cloud + Local merged)
-  async function loadAdminResults() {
+  function mergeAndRenderResults(cloud) {
     const local = getLocalResults();
-    let cloud = [];
-    const syncUrl = getAppsScriptUrl();
-
-    if (syncUrl) {
-      try {
-        const res = await fetch(syncUrl);
-        const data = await res.json();
-        if (data && Array.isArray(data.results)) {
-          cloud = data.results;
-        }
-      } catch {
-        // Fallback to local only
-      }
-    }
-
-    // Merge & deduplicate by id
     const seen = new Set();
     const merged = [];
     [...cloud, ...local].forEach((item) => {
@@ -380,6 +394,26 @@
     merged.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
     cachedResults = merged;
     renderAdminTable();
+  }
+
+  // Load Admin Results (Cloud + Local merged)
+  async function loadAdminResults() {
+    let cloud = [];
+    const syncUrl = getAppsScriptUrl();
+
+    if (syncUrl && adminPasscode) {
+      try {
+        const res = await fetch(`${syncUrl}?passcode=${encodeURIComponent(adminPasscode)}`);
+        const data = await res.json();
+        if (data && data.status === "ok" && Array.isArray(data.results)) {
+          cloud = data.results;
+        }
+      } catch {
+        // Fallback to local only
+      }
+    }
+
+    mergeAndRenderResults(cloud);
   }
 
   function renderAdminTable() {

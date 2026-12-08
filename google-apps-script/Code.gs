@@ -2,6 +2,7 @@
 // Deploy as Web App: Execute as "Me", Who has access: "Anyone"
 
 const SHEET_NAME = "Results";
+const ADMIN_PASSCODE = "2809";
 
 function getOrCreateSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -14,6 +15,13 @@ function getOrCreateSheet() {
 }
 
 function doGet(e) {
+  const passcode = e && e.parameter ? String(e.parameter.passcode || "") : "";
+  if (passcode !== ADMIN_PASSCODE) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: "unauthorized", message: "Invalid passcode" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
   const sheet = getOrCreateSheet();
   const rows = sheet.getDataRange().getValues();
   const results = [];
