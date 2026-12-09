@@ -5,7 +5,7 @@
 - **Storage**: Dual-mode persistence:
   1. **Cloud Sync**: Google Apps Script Web App (`fetch` POST/GET to Google Sheets) for centralized cross-device results.
   2. **Local Fallback**: `localStorage` so submissions are always preserved locally and work offline or before cloud setup.
-- **Security**: Admin tab protected by passcode `2809` (client-side gate for UI access).
+- **Security**: Admin tab protected by passcode bảo mật xác thực qua máy chủ (client-side gate for UI access).
 
 ## Quality Standards
 - **Accuracy**: 100% faithful transcription of all 10 reading passages (Questions 147–175, 29 questions total) and the official answer key.

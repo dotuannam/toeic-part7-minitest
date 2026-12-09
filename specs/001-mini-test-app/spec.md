@@ -1,7 +1,7 @@
 # Feature Specification: TOEIC Part 7 Mini Test Web App
 
 ## Overview
-A static web application hosted on GitHub Pages for students to complete a 29-question TOEIC Part 7 Reading Mini Test (Questions 147–175), with automatic grading, detailed answer review, and a passcode-protected Admin tab (`2809`) to view student results.
+A static web application hosted on GitHub Pages for students to complete a 29-question TOEIC Part 7 Reading Mini Test (Questions 147–175), with automatic grading, detailed answer review, and a passcode-protected Admin tab (bảo mật xác thực qua máy chủ) to view student results.
 
 ## Functional Requirements
 1. **Student Name Entry**:
@@ -16,7 +16,7 @@ A static web application hosted on GitHub Pages for students to complete a 29-qu
    - Saves `{ id, name, score, total: 29, answers, timestamp }` to `localStorage` immediately.
    - Also sends the result to a configurable Google Apps Script Web App URL (Google Sheets) so the teacher can view submissions from any device.
 4. **Admin Tab (`Admin`)**:
-   - Protected by passcode `2809`.
+   - Protected by passcode bảo mật xác thực qua máy chủ.
    - Lists all submitted student results (Name, Score `/ 29`, Percentage, Submission Time, Source).
    - Includes search/filter, CSV export, cloud sync refresh, and a setup panel to configure/test the Google Apps Script Web App URL.
 5. **Deployment**:

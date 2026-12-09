@@ -2,11 +2,13 @@
   const STORAGE_KEY_RESULTS = "toeic_part7_results_v1";
   const STORAGE_KEY_SYNC_URL = "toeic_part7_apps_script_url";
   const TOTAL = window.APP_CONFIG.TOTAL_QUESTIONS;
+  const SHEET_NAME = window.APP_CONFIG.SHEET_NAME || "650_Mini test Part 7 Đơn_ 29Qs";
 
   let studentName = "";
   let selectedAnswers = {};
   let isSubmitted = false;
   let adminUnlocked = false;
+  // Held strictly in private closure memory after server verification; never stored in frontend config or Web Storage
   let adminPasscode = "";
   let cachedResults = [];
 
@@ -15,6 +17,7 @@
   const nameForm = document.getElementById("nameForm");
   const studentNameInput = document.getElementById("studentNameInput");
   const nameError = document.getElementById("nameError");
+  const modalAdminBtn = document.getElementById("modalAdminBtn");
   const studentBadge = document.getElementById("studentBadge");
   const studentNameDisplay = document.getElementById("studentNameDisplay");
 
@@ -63,6 +66,12 @@
     return localStorage.getItem(STORAGE_KEY_SYNC_URL) || window.APP_CONFIG.APPS_SCRIPT_URL || "";
   }
 
+  function buildSheetSyncUrl(baseUrl) {
+    if (!baseUrl) return "";
+    const sep = baseUrl.includes("?") ? "&" : "?";
+    return `${baseUrl}${sep}sheet=${encodeURIComponent(SHEET_NAME)}`;
+  }
+
   function getLocalResults() {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY_RESULTS) || "[]");
@@ -77,6 +86,24 @@
     localStorage.setItem(STORAGE_KEY_RESULTS, JSON.stringify(existing));
   }
 
+  function markLocalEntrySynced(id) {
+    const list = getLocalResults();
+    let changed = false;
+    list.forEach((item) => {
+      if (item.id === id) {
+        item.source = "Cloud";
+        changed = true;
+      }
+    });
+    if (changed) localStorage.setItem(STORAGE_KEY_RESULTS, JSON.stringify(list));
+  }
+
+  function sanitizeCsvCell(val) {
+    let s = String(val ?? "").replace(/"/g, '""');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s}"`;
+  }
+
   // Tab switching
   function switchTab(tab) {
     const isTest = tab === "test";
@@ -85,13 +112,19 @@
     testTab.classList.toggle("hidden", !isTest);
     adminTab.classList.toggle("hidden", isTest);
 
-    if (!isTest && adminUnlocked) {
-      loadAdminResults();
+    if (!isTest) {
+      nameModal.classList.add("hidden");
+      if (adminUnlocked) {
+        loadAdminResults();
+      }
+    } else if (!studentName && !isSubmitted) {
+      nameModal.classList.remove("hidden");
     }
   }
 
   tabTestBtn.addEventListener("click", () => switchTab("test"));
   tabAdminBtn.addEventListener("click", () => switchTab("admin"));
+  if (modalAdminBtn) modalAdminBtn.addEventListener("click", () => switchTab("admin"));
 
   // Name Modal
   nameForm.addEventListener("submit", (e) => {
@@ -137,7 +170,6 @@
       questionsList.className = "questions-list";
 
       group.questions.forEach((q) => {
-        // Nav pill
         const pill = document.createElement("button");
         pill.type = "button";
         pill.className = "q-pill";
@@ -148,7 +180,6 @@
         });
         questionNavPills.appendChild(pill);
 
-        // Question card
         const qItem = document.createElement("div");
         qItem.className = "question-item";
         qItem.id = `question-${q.number}`;
@@ -238,7 +269,6 @@
       const isRight = chosen === correct;
       if (isRight) score++;
 
-      // Lock inputs
       document.querySelectorAll(`input[name="q_${num}"]`).forEach((inp) => {
         inp.disabled = true;
       });
@@ -274,13 +304,13 @@
       score,
       total: TOTAL,
       percentage,
+      sheet: SHEET_NAME,
       timestamp: new Date().toISOString(),
       source: "Local"
     };
 
     saveLocalResult(entry);
 
-    // Show result banner
     finalScoreEl.textContent = score;
     finalTotalEl.textContent = TOTAL;
     finalPercentEl.textContent = `${percentage}%`;
@@ -289,20 +319,26 @@
     submitBar.classList.add("hidden");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    // Sync to Google Sheets if configured
     const syncUrl = getAppsScriptUrl();
     if (syncUrl) {
       saveStatusTextEl.textContent = "Đang lưu lên Google Sheets...";
       cloudStatusBadge.textContent = "Đang đồng bộ...";
       try {
-        await fetch(syncUrl, {
+        const res = await fetch(buildSheetSyncUrl(syncUrl), {
           method: "POST",
-          mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(entry)
         });
-        saveStatusTextEl.textContent = "Đã lưu cục bộ & gửi lên Google Sheets.";
-        cloudStatusBadge.textContent = "Đã đồng bộ Cloud";
+        const respData = await res.json().catch(() => null);
+        const ok = res.ok && (!respData || respData.status === "ok" || respData.result === "success");
+        if (ok) {
+          markLocalEntrySynced(entry.id);
+          saveStatusTextEl.textContent = "Đã lưu cục bộ & đồng bộ lên Google Sheets.";
+          cloudStatusBadge.textContent = "Đã đồng bộ Cloud";
+        } else {
+          saveStatusTextEl.textContent = "Đã lưu cục bộ (Google Sheets phản hồi lỗi đồng bộ).";
+          cloudStatusBadge.textContent = "Lưu cục bộ";
+        }
       } catch {
         saveStatusTextEl.textContent = "Đã lưu cục bộ (lỗi kết nối Google Sheets).";
         cloudStatusBadge.textContent = "Lưu cục bộ";
@@ -327,6 +363,14 @@
     nameModal.classList.remove("hidden");
   });
 
+  function extractTargetRows(data) {
+    if (!data || data.status !== "ok" || !Array.isArray(data.results)) return null;
+    const rows = data.multiTab
+      ? data.results
+      : data.results.filter((r) => Number(r.total) === TOTAL);
+    return rows.map((r) => ({ ...r, source: "Cloud" }));
+  }
+
   // Admin Passcode (verified against Google Apps Script backend; never stored in frontend)
   adminPasscodeForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -347,18 +391,19 @@
     passcodeError.classList.add("hidden");
 
     try {
-      const url = `${syncUrl}?passcode=${encodeURIComponent(entered)}`;
+      const url = `${buildSheetSyncUrl(syncUrl)}&passcode=${encodeURIComponent(entered)}&_t=${Date.now()}`;
       const res = await fetch(url);
       const data = await res.json();
+      const cloudRows = extractTargetRows(data);
 
-      if (data && data.status === "ok" && Array.isArray(data.results)) {
+      if (cloudRows !== null) {
         adminUnlocked = true;
         adminPasscode = entered;
         adminPasscodeInput.value = "";
         adminLockCard.classList.add("hidden");
         adminDashboard.classList.remove("hidden");
         appsScriptUrlInput.value = syncUrl;
-        mergeAndRenderResults(data.results);
+        mergeAndRenderResults(cloudRows);
       } else {
         passcodeError.textContent = "Passcode không đúng. Vui lòng thử lại.";
         passcodeError.classList.remove("hidden");
@@ -375,20 +420,30 @@
   lockAdminBtn.addEventListener("click", () => {
     adminUnlocked = false;
     adminPasscode = "";
+    cachedResults = [];
     adminDashboard.classList.add("hidden");
     adminLockCard.classList.remove("hidden");
   });
 
+  function buildFingerprint(item) {
+    const normName = String(item.name || "").trim().toLowerCase();
+    const t = new Date(item.timestamp).getTime();
+    const bucket = Number.isFinite(t) ? Math.floor(t / 10000) : String(item.timestamp || "");
+    return `${normName}|${Number(item.score)}|${Number(item.total || TOTAL)}|${bucket}`;
+  }
+
   function mergeAndRenderResults(cloud) {
     const local = getLocalResults();
-    const seen = new Set();
+    const seenIds = new Set();
+    const seenPrints = new Set();
     const merged = [];
     [...cloud, ...local].forEach((item) => {
-      const key = item.id || `${item.name}-${item.timestamp}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        merged.push(item);
-      }
+      const idKey = String(item.id || "").trim();
+      const fpKey = buildFingerprint(item);
+      if ((idKey && seenIds.has(idKey)) || seenPrints.has(fpKey)) return;
+      if (idKey) seenIds.add(idKey);
+      seenPrints.add(fpKey);
+      merged.push(item);
     });
 
     merged.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
@@ -396,18 +451,22 @@
     renderAdminTable();
   }
 
-  // Load Admin Results (Cloud + Local merged)
   async function loadAdminResults() {
+    if (!adminUnlocked || !adminPasscode) return;
+    if (!cachedResults.length) mergeAndRenderResults([]);
     let cloud = [];
     const syncUrl = getAppsScriptUrl();
 
-    if (syncUrl && adminPasscode) {
+    if (syncUrl) {
       try {
-        const res = await fetch(`${syncUrl}?passcode=${encodeURIComponent(adminPasscode)}`);
+        const res = await fetch(`${buildSheetSyncUrl(syncUrl)}&passcode=${encodeURIComponent(adminPasscode)}&_t=${Date.now()}`);
         const data = await res.json();
-        if (data && data.status === "ok" && Array.isArray(data.results)) {
-          cloud = data.results;
+        if (data && data.status === "unauthorized") {
+          lockAdminBtn.click();
+          return;
         }
+        const rows = extractTargetRows(data);
+        if (rows !== null) cloud = rows;
       } catch {
         // Fallback to local only
       }
@@ -422,12 +481,11 @@
       String(r.name || "").toLowerCase().includes(q)
     );
 
-    // Stats
-    statTotalCount.textContent = filtered.length;
-    if (filtered.length > 0) {
-      const sum = filtered.reduce((acc, r) => acc + Number(r.score || 0), 0);
-      const max = Math.max(...filtered.map((r) => Number(r.score || 0)));
-      statAvgScore.textContent = `${(sum / filtered.length).toFixed(1)} / ${TOTAL}`;
+    statTotalCount.textContent = cachedResults.length;
+    if (cachedResults.length > 0) {
+      const sum = cachedResults.reduce((acc, r) => acc + Number(r.score || 0), 0);
+      const max = Math.max(...cachedResults.map((r) => Number(r.score || 0)));
+      statAvgScore.textContent = `${(sum / cachedResults.length).toFixed(1)} / ${TOTAL}`;
       statMaxScore.textContent = `${max} / ${TOTAL}`;
     } else {
       statAvgScore.textContent = `0 / ${TOTAL}`;
@@ -435,7 +493,8 @@
     }
 
     if (filtered.length === 0) {
-      resultsTableBody.innerHTML = `<tr><td colspan="6" class="empty-cell">Chưa có dữ liệu bài làm.</td></tr>`;
+      const msg = cachedResults.length ? "Không tìm thấy học viên phù hợp." : "Chưa có dữ liệu bài làm.";
+      resultsTableBody.innerHTML = `<tr><td colspan="6" class="empty-cell">${msg}</td></tr>`;
       return;
     }
 
@@ -468,19 +527,21 @@
   });
 
   exportCsvBtn.addEventListener("click", () => {
-    if (cachedResults.length === 0) {
+    const q = adminSearchInput.value.trim().toLowerCase();
+    const rowsToExport = cachedResults.filter((r) => String(r.name || "").toLowerCase().includes(q));
+    if (rowsToExport.length === 0) {
       alert("Chưa có dữ liệu để xuất.");
       return;
     }
     const header = ["STT", "Ho ten", "Diem", "Tong cau", "Ti le (%)", "Thoi gian", "Nguon"];
-    const rows = cachedResults.map((r, i) => [
+    const rows = rowsToExport.map((r, i) => [
       i + 1,
-      `"${String(r.name || "").replace(/"/g, '""')}"`,
+      sanitizeCsvCell(r.name || ""),
       r.score,
       r.total || TOTAL,
       r.percentage ?? Math.round((Number(r.score) / TOTAL) * 100),
-      `"${new Date(r.timestamp).toLocaleString("vi-VN")}"`,
-      r.source || "Local"
+      sanitizeCsvCell(new Date(r.timestamp).toLocaleString("vi-VN")),
+      sanitizeCsvCell(r.source || "Local")
     ]);
     const csv = "\uFEFF" + [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });

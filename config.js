@@ -1,7 +1,7 @@
-// Application configuration
+// Application configuration (Admin passcode is verified server-side via Google Apps Script; never stored in frontend)
 window.APP_CONFIG = {
   TEST_TITLE: "TOEIC Part 7 Mini Test (Questions 147–175)",
   TOTAL_QUESTIONS: 29,
-  // Paste your deployed Google Apps Script Web App URL here so all students sync to one Google Sheet:
+  SHEET_NAME: "650_Mini test Part 7 Đơn_ 29Qs",
   APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbzTyp0NFa1SbLwz_fSdT4-XnjBzO9A5npU2dApcTuYHIIpxskJ97TYLcTgFTyr2-yiC/exec"
 };

@@ -1,6 +1,6 @@
 # TOEIC Part 7 Mini Test (Questions 147–175)
 
-Trang web kiểm tra trực tuyến gồm 29 câu hỏi TOEIC Part 7 (147–175), tự động chấm điểm và trang Admin xem kết quả (passcode: `2809`).
+Trang web kiểm tra trực tuyến gồm 29 câu hỏi TOEIC Part 7 (147–175), tự động chấm điểm và trang Admin xem kết quả (passcode: bảo mật xác thực qua máy chủ).
 
 ## 1. Điền nội dung đề thi
 Mở file `data.js` và thay thế các đoạn văn bản mẫu trong `window.TEST_PASSAGES` bằng nội dung bài đọc, câu hỏi và 4 lựa chọn `(A) (B) (C) (D)` tương ứng. Bảng đáp án chuẩn (`window.ANSWER_KEY`) đã được điền sẵn cho đủ 29 câu (147–175).
