@@ -3,6 +3,8 @@
   const STORAGE_KEY_SYNC_URL = "toeic_part7_apps_script_url";
   const TOTAL = window.APP_CONFIG.TOTAL_QUESTIONS;
   const SHEET_NAME = window.APP_CONFIG.SHEET_NAME || "650_Mini test Part 7 Đơn_ 29Qs";
+  const EF = window.ToeicExamFeatures;
+  const TIMER_KEY = "part7_main";
 
   let studentName = "";
   let selectedAnswers = {};
@@ -136,10 +138,29 @@
     }
     nameError.classList.add("hidden");
     studentName = val;
+    if (EF) EF.ensureStudent(val);
     studentNameDisplay.textContent = studentName;
     studentBadge.classList.remove("hidden");
     nameModal.classList.add("hidden");
+    refreshStartGate();
   });
+
+  function refreshStartGate() {
+    if (!EF) return;
+    EF.syncStartGate({
+      isActiveOrDone: isSubmitted || EF.isStarted(TIMER_KEY),
+      badge: "TOEIC PART 7 • MINI TEST",
+      title: "Sẵn sàng làm bài Reading Part 7",
+      subtitle: "Bài gồm 29 câu hỏi (Câu 147–175). Nhấn Bắt đầu làm bài để mở đề và bắt đầu tính thời gian làm bài.",
+      chips: [`Học viên: ${studentName || "Chưa nhập"}`, "29 câu hỏi (147–175)"],
+      buttonText: "▶ Bắt đầu làm bài",
+      onStart: () => {
+        EF.startTimer(TIMER_KEY);
+        refreshStartGate();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  }
 
   // Render Test
   function renderTest() {
@@ -230,6 +251,7 @@
     });
 
     updateProgress();
+    refreshStartGate();
   }
 
   function updateProgress() {
@@ -297,6 +319,14 @@
           : `✗ Chưa chọn — Đáp án đúng: (${correct})`;
     }
 
+    const durationSeconds = EF ? EF.getElapsedSeconds(TIMER_KEY) : 0;
+    const durationFormatted = EF ? EF.formatDuration(durationSeconds) : "";
+    if (EF) EF.clearTimer(TIMER_KEY);
+
+    const allQuestions = [];
+    window.TEST_PASSAGES.forEach((g) => g.questions.forEach((q) => allQuestions.push(q)));
+    const questionDetails = EF ? EF.buildQuestionDetails(allQuestions, selectedAnswers, window.ANSWER_KEY) : [];
+
     const percentage = Math.round((score / TOTAL) * 100);
     const entry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -304,6 +334,8 @@
       score,
       total: TOTAL,
       percentage,
+      durationSeconds,
+      durationFormatted,
       sheet: SHEET_NAME,
       timestamp: new Date().toISOString(),
       source: "Local"
@@ -327,7 +359,11 @@
         const res = await fetch(buildSheetSyncUrl(syncUrl), {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(entry)
+          body: JSON.stringify({
+            ...entry,
+            examLabel: "TOEIC Part 7 Mini Test (Câu 147–175)",
+            questionDetails
+          })
         });
         const respData = await res.json().catch(() => null);
         const ok = res.ok && (!respData || respData.status === "ok" || respData.result === "success");
@@ -353,6 +389,7 @@
   retakeBtn.addEventListener("click", () => {
     isSubmitted = false;
     selectedAnswers = {};
+    if (EF) EF.clearTimer(TIMER_KEY);
     studentName = "";
     studentNameInput.value = "";
     studentBadge.classList.add("hidden");
@@ -403,6 +440,7 @@
         adminLockCard.classList.add("hidden");
         adminDashboard.classList.remove("hidden");
         appsScriptUrlInput.value = syncUrl;
+        if (EF) EF.onAdminUnlocked(entered, data);
         mergeAndRenderResults(cloudRows);
       } else {
         passcodeError.textContent = "Passcode không đúng. Vui lòng thử lại.";
@@ -421,6 +459,7 @@
     adminUnlocked = false;
     adminPasscode = "";
     cachedResults = [];
+    if (EF) EF.onAdminLocked();
     adminDashboard.classList.add("hidden");
     adminLockCard.classList.remove("hidden");
   });
@@ -466,7 +505,10 @@
           return;
         }
         const rows = extractTargetRows(data);
-        if (rows !== null) cloud = rows;
+        if (rows !== null) {
+          cloud = rows;
+          if (EF) EF.applyCloudMetadata(data);
+        }
       } catch {
         // Fallback to local only
       }
@@ -494,7 +536,7 @@
 
     if (filtered.length === 0) {
       const msg = cachedResults.length ? "Không tìm thấy học viên phù hợp." : "Chưa có dữ liệu bài làm.";
-      resultsTableBody.innerHTML = `<tr><td colspan="6" class="empty-cell">${msg}</td></tr>`;
+      resultsTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">${msg}</td></tr>`;
       return;
     }
 
@@ -502,12 +544,14 @@
       .map((r, idx) => {
         const dateStr = new Date(r.timestamp).toLocaleString("vi-VN");
         const pct = r.percentage ?? Math.round((Number(r.score) / TOTAL) * 100);
+        const dur = r.durationFormatted || (EF && r.durationSeconds ? EF.formatDurationCompact(r.durationSeconds) : "—");
         return `
           <tr>
             <td>${idx + 1}</td>
             <td><strong>${escapeHtml(r.name)}</strong></td>
             <td><strong>${r.score} / ${r.total || TOTAL}</strong></td>
             <td>${pct}%</td>
+            <td>${escapeHtml(dur)}</td>
             <td>${escapeHtml(dateStr)}</td>
             <td>${escapeHtml(r.source || "Local")}</td>
           </tr>
@@ -533,13 +577,14 @@
       alert("Chưa có dữ liệu để xuất.");
       return;
     }
-    const header = ["STT", "Ho ten", "Diem", "Tong cau", "Ti le (%)", "Thoi gian", "Nguon"];
+    const header = ["STT", "Ho ten", "Diem", "Tong cau", "Ti le (%)", "Thoi luong", "Thoi gian", "Nguon"];
     const rows = rowsToExport.map((r, i) => [
       i + 1,
       sanitizeCsvCell(r.name || ""),
       r.score,
       r.total || TOTAL,
       r.percentage ?? Math.round((Number(r.score) / TOTAL) * 100),
+      sanitizeCsvCell(r.durationFormatted || (EF && r.durationSeconds ? EF.formatDurationCompact(r.durationSeconds) : "")),
       sanitizeCsvCell(new Date(r.timestamp).toLocaleString("vi-VN")),
       sanitizeCsvCell(r.source || "Local")
     ]);
