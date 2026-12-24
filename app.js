@@ -268,6 +268,85 @@
     }
   }
 
+  function applyGradingUI(chosenMap) {
+    const mode = EF && EF.getGradingMode ? EF.getGradingMode("default") : "show_answers";
+    for (let num = 147; num <= 175; num++) {
+      const correct = window.ANSWER_KEY[num];
+      const chosen = chosenMap[num] || null;
+      const isRight = chosen === correct;
+
+      document.querySelectorAll(`input[name="q_${num}"]`).forEach((inp) => {
+        inp.disabled = true;
+      });
+      ["A", "B", "C", "D"].forEach((letter) => {
+        const opt = document.getElementById(`opt-${num}-${letter}`);
+        if (opt) {
+          opt.classList.add("locked");
+          opt.classList.remove("correct-answer", "wrong-selected", "chosen-correct", "chosen-wrong");
+        }
+      });
+
+      const qCard = document.getElementById(`question-${num}`);
+      const pill = document.getElementById(`pill-${num}`);
+      const feedback = document.getElementById(`feedback-${num}`);
+
+      if (qCard) qCard.classList.remove("is-correct", "is-wrong");
+      if (pill) pill.classList.remove("answered", "correct", "wrong");
+
+      if (mode === "score_only") {
+        if (pill) pill.classList.toggle("answered", Boolean(chosen));
+        if (feedback) {
+          feedback.textContent = "";
+          feedback.classList.add("hidden");
+        }
+        continue;
+      }
+
+      if (qCard) qCard.classList.add(isRight ? "is-correct" : "is-wrong");
+      if (pill) pill.classList.add(isRight ? "correct" : "wrong");
+
+      if (mode === "right_wrong_only") {
+        if (chosen) {
+          const chosenOpt = document.getElementById(`opt-${num}-${chosen}`);
+          if (chosenOpt) chosenOpt.classList.add(isRight ? "chosen-correct" : "chosen-wrong");
+        }
+        if (feedback) {
+          feedback.classList.remove("hidden");
+          feedback.textContent = isRight
+            ? `✓ Đúng — Bạn chọn (${chosen})`
+            : chosen
+              ? `✗ Sai — Bạn chọn (${chosen})`
+              : "✗ Sai — Chưa chọn đáp án";
+        }
+      } else {
+        const correctOpt = document.getElementById(`opt-${num}-${correct}`);
+        if (correctOpt) correctOpt.classList.add("correct-answer");
+        if (!isRight && chosen) {
+          const chosenOpt = document.getElementById(`opt-${num}-${chosen}`);
+          if (chosenOpt) chosenOpt.classList.add("wrong-selected");
+        }
+        if (feedback) {
+          feedback.classList.remove("hidden");
+          feedback.textContent = isRight
+            ? `✓ Chính xác (${correct})`
+            : chosen
+              ? `✗ Bạn chọn (${chosen}) — Đáp án đúng: (${correct})`
+              : `✗ Chưa chọn — Đáp án đúng: (${correct})`;
+        }
+      }
+    }
+
+    const noteEl = document.querySelector("#resultBanner .muted-note");
+    if (noteEl) {
+      noteEl.textContent =
+        mode === "score_only"
+          ? "Chế độ hiện tại chỉ hiển thị tổng điểm bài làm."
+          : mode === "right_wrong_only"
+            ? "Kéo xuống để xem câu Đúng/Sai (đáp án đúng đang được ẩn)."
+            : "Kéo xuống để đối chiếu đáp án chi tiết: câu đúng tô xanh, câu sai tô đỏ kèm đáp án đúng.";
+    }
+  }
+
   // Submit & Grade
   submitTestBtn.addEventListener("click", async () => {
     if (!studentName) {
@@ -288,36 +367,9 @@
     for (let num = 147; num <= 175; num++) {
       const correct = window.ANSWER_KEY[num];
       const chosen = selectedAnswers[num] || null;
-      const isRight = chosen === correct;
-      if (isRight) score++;
-
-      document.querySelectorAll(`input[name="q_${num}"]`).forEach((inp) => {
-        inp.disabled = true;
-      });
-
-      const qCard = document.getElementById(`question-${num}`);
-      const pill = document.getElementById(`pill-${num}`);
-      const feedback = document.getElementById(`feedback-${num}`);
-
-      qCard.classList.add(isRight ? "is-correct" : "is-wrong");
-      pill.classList.remove("answered");
-      pill.classList.add(isRight ? "correct" : "wrong");
-
-      const correctOpt = document.getElementById(`opt-${num}-${correct}`);
-      if (correctOpt) correctOpt.classList.add("correct-answer");
-
-      if (!isRight && chosen) {
-        const chosenOpt = document.getElementById(`opt-${num}-${chosen}`);
-        if (chosenOpt) chosenOpt.classList.add("wrong-selected");
-      }
-
-      feedback.classList.remove("hidden");
-      feedback.textContent = isRight
-        ? `✓ Chính xác (${correct})`
-        : chosen
-          ? `✗ Bạn chọn (${chosen}) — Đáp án đúng: (${correct})`
-          : `✗ Chưa chọn — Đáp án đúng: (${correct})`;
+      if (chosen === correct) score++;
     }
+    applyGradingUI(selectedAnswers);
 
     const durationSeconds = EF ? EF.getElapsedSeconds(TIMER_KEY) : 0;
     const durationFormatted = EF ? EF.formatDuration(durationSeconds) : "";
@@ -619,5 +671,10 @@
   }
 
   // Initialize
+  if (EF && EF.onGradingModesUpdated) {
+    EF.onGradingModesUpdated(() => {
+      if (isSubmitted) applyGradingUI(selectedAnswers);
+    });
+  }
   renderTest();
 })();
